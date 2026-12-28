@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>2026 Travel Timeline Reel</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;800&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root {
+  --accent: #B8F25C;
+  --paper: #eef0f2;
+  --ink: #0b0c0f;
+  --line: #262a33;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: #07080a; color: var(--paper);
+  font-family: Archivo, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Control bar (outside the reel) ---------- */
+#bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  background: #101217; border-bottom: 1px solid var(--line);
+  padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;
+}
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.grow { flex: 1 1 220px; min-width: 160px; }
+button, .btn {
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--paper);
+  background: #1a1d24; border: 1px solid #303644; border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; user-select: none; white-space: nowrap;
+}
+button:hover, .btn:hover { border-color: #566076; }
+button:focus-visible, input:focus-visible, .btn:focus-visible { outline: 2px solid #7aa7ff; outline-offset: 2px; }
+button.primary, .btn.primary { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+button.on { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+input[type=text] {
+  font: inherit; font-size: 14px; color: var(--paper); background: #0c0e12;
+  border: 1px solid #303644; border-radius: 8px; padding: 8px 12px; min-width: 240px;
+}
+input[type=range] { accent-color: var(--accent); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.muted { color: #8a919c; font-size: 13px; font-variant-numeric: tabular-nums; }
+#status { color: #9aa3b2; font-size: 13px; }
+#status.err { color: #ff8a8a; }
+label.check { font-size: 14px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+/* ---------- Viewport and 9:16 stage ---------- */
+#viewport {
+  position: fixed; left: 0; right: 0; bottom: 0; top: 0;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000;
+}
+body.recording #bar { display: none; }
+body.recording { background: #000; }
+#stage {
+  flex: none; width: 1080px; height: 1920px; position: relative; overflow: hidden;
+  background: #05070b; transform-origin: 50% 50%;
+}
+#map { position: absolute; inset: 0; background: #05070b; }
+
+/* ---------- Reel overlays ---------- */
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 500; }
+#hud::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 62%, rgba(0,0,0,.6) 100%);
+}
+.title {
+  position: absolute; top: 90px; left: 84px; right: 84px;
+  font-weight: 800; font-size: 84px; line-height: 1.02; letter-spacing: -.03em;
+  color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.5);
+}
+.stats {
+  position: absolute; top: 330px; left: 84px; right: 84px;
+  display: flex; justify-content: space-between; align-items: flex-end;
+}
+.badge {
+  background: var(--accent); color: var(--ink); border-radius: 24px;
+  padding: 16px 26px 14px; box-shadow: 0 0 30px -8px var(--accent);
+}
+.badge .day {
+  font-size: 96px; font-weight: 800; line-height: .85; letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.badge .mon { font-size: 32px; font-weight: 600; margin-top: 6px; white-space: nowrap; }
+.km { text-align: right; color: #fff; }
+.km .num {
+  font-size: 84px; font-weight: 800; line-height: .85; letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums; text-shadow: 0 4px 18px rgba(0,0,0,.6);
+}
+.km .unit { font-size: 30px; font-weight: 600; color: #d7dce4; margin-top: 6px; }
+.pill {
+  position: absolute; left: 50%; bottom: 210px; transform: translateX(-50%);
+  max-width: 940px; display: flex; align-items: center; gap: 26px;
+  padding: 30px 54px; background: rgba(8,10,14,.7);
+  border: 2px solid rgba(255,255,255,.14); border-radius: 999px;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  color: #fff; font-size: 58px; font-weight: 600; white-space: nowrap;
+}
+.pill .sw {
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 28px var(--accent);
+}
+#pillTxt { overflow: hidden; text-overflow: ellipsis; }
+.credit {
+  position: absolute; left: 0; right: 0; bottom: 56px; text-align: center;
+  font-size: 24px; color: rgba(255,255,255,.72); text-shadow: 0 2px 10px rgba(0,0,0,.6);
+}
+#empty {
+  position: absolute; left: 50%; bottom: 330px; transform: translateX(-50%); z-index: 600;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  width: max-content; max-width: 900px; padding: 26px 46px; border-radius: 28px;
+  font-size: 44px; font-weight: 600; line-height: 1.25; color: #e6eaf0;
+  background: rgba(8,10,14,.72);
+}
+
+/* Pulsing dot */
+.dot-wrap { background: none; border: 0; }
+.dot {
+  position: relative; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px rgba(255,255,255,.92), 0 0 40px 14px var(--accent);
+}
+.dot::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  border: 5px solid var(--accent); animation: pulse 1.8s ease-out infinite;
+}
+@keyframes pulse {
+  from { transform: scale(1); opacity: .9; }
+  to   { transform: scale(3); opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<header id="bar">
+  <div class="row">
+    <label class="btn primary" for="file">Upload Timeline.json</label>
+    <input type="file" id="file" accept=".json,application/json" hidden />
+    <span id="status" class="grow">Upload your Google Maps Timeline.json. It is parsed in your browser only; nothing is uploaded.</span>
+    <input type="text" id="titleIn" value="My 2026 Travel Timeline" aria-label="Reel title" />
+    <button id="recBtn" type="button">Record view</button>
+  </div>
+  <div class="row">
+    <button id="playBtn" type="button" class="primary">Play</button>
+    <button id="restartBtn" type="button">Restart</button>
+    <input type="range" id="progress" class="grow" min="0" max="1000" value="0" aria-label="Timeline progress" />
+    <span id="clock" class="muted">0.0s / 60s</span>
+    <div class="seg" id="durSeg" role="group" aria-label="Reel duration">
+      <button type="button" data-dur="60" class="on">60s</button><button type="button" data-dur="75">75s</button><button type="button" data-dur="90">90s</button>
+    </div>
+    <div class="seg" id="spdSeg" role="group" aria-label="Playback speed">
+      <button type="button" data-spd="1" class="on">1x</button><button type="button" data-spd="1.5">1.5x</button><button type="button" data-spd="2">2x</button>
+    </div>
+    <label class="check"><input type="checkbox" id="privacy" /> Hide Home &amp; Work</label>
+  </div>
+</header>
+
+<main id="viewport">
+  <div id="stage">
+    <div id="map"></div>
+    <div id="hud">
+      <div id="reelTitle" class="title">My 2026 Travel Timeline</div>
+      <div class="stats">
+        <div class="badge"><div class="day" id="dayNum">1</div><div class="mon" id="monName">January 2026</div></div>
+        <div class="km"><div class="num" id="kmNum">0</div><div class="unit">km travelled</div></div>
+      </div>
+      <div class="pill"><span class="sw"></span><span id="pillTxt">Upload a timeline to begin</span></div>
+      <div class="credit">Imagery &copy; Esri, Maxar, Earthstar Geographics</div>
+    </div>
+    <div id="empty">Upload your Timeline.json to build the 2026 reel</div>
+  </div>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= Constants ================= */
+const YEAR = '2026';
+const REVEAL_SEC = 4.5;          // final seconds: zoom out to fit all routes
+const JITTER_M = 275;            // drop consecutive points closer than this
+const HIDE_M = 400;              // radius hidden around Home / Work when privacy is on
+const ANCHOR_DWELL_MS = 2 * 3600e3;  // stops longer than this name the location
+const ANCHOR_JUMP_M = 50000;     // moves longer than this count as trips
+const GAP_BREAK_MS = 3 * 864e5;  // do not draw a line across gaps longer than this
+const SPAN_WINDOW = 30;          // points on each side used for local zoom
+const GEO_MAX = 300;             // max reverse-geocode requests per session
+const GEO_GAP_MS = 1100;         // Nominatim allows ~1 request per second
+const GEO_KEY = 'tl2026-geo-v1';
+const TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const COLORS = ['#FF4D6D','#FF8C42','#FFD23F','#B8F25C','#3DFFA2','#2EC4B6',
+                '#3DA5FF','#5E6CFF','#9D5CFF','#F25CD0','#FF9EC7','#F0F4FF'];
+
+/* ================= DOM ================= */
+const $ = id => document.getElementById(id);
+const els = {
+  file: $('file'), status: $('status'), title: $('titleIn'), reelTitle: $('reelTitle'),
+  rec: $('recBtn'), play: $('playBtn'), restart: $('restartBtn'), progress: $('progress'),
+  clock: $('clock'), dur: $('durSeg'), spd: $('spdSeg'), privacy: $('privacy'),
+  stage: $('stage'), vp: $('viewport'), bar: $('bar'), empty: $('empty'),
+  day: $('dayNum'), mon: $('monName'), km: $('kmNum'), pill: $('pillTxt')
+};
+
+/* ================= Utilities ================= */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pad = n => String(n).padStart(2, '0');
+const keyOf = (la, ln) => la.toFixed(3) + ',' + ln.toFixed(3);
+
+function hav(lat1, lng1, lat2, lng2) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+function localDay(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function coordLabel(la, ln) {
+  return `${Math.abs(la).toFixed(2)}\u00B0${la >= 0 ? 'N' : 'S'}, ${Math.abs(ln).toFixed(2)}\u00B0${ln >= 0 ? 'E' : 'W'}`;
+}
+
+function setStatus(msg, isErr = false) {
+  els.status.textContent = msg;
+  els.status.classList.toggle('err', isErr);
+}
+
+/* ================= Parsing (semanticSegments + legacy timelineObjects) ================= */
+
+// Accepts "26.691103°, 80.8292881°", "26.69, 80.82", {latLng}, {latE7,lngE7}, {latitudeE7,longitudeE7}
+function parseCoord(v) {
+  if (v == null) return null;
+  let la, ln;
+  if (typeof v === 'string') {
+    const m = v.match(/(-?\d+(?:\.\d+)?)\s*°?\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (!m) return null;
+    la = +m[1]; ln = +m[2];
+  } else if (typeof v === 'object') {
+    if (v.latE7 != null && v.lngE7 != null) { la = v.latE7 / 1e7; ln = v.lngE7 / 1e7; }
+    else if (v.latitudeE7 != null && v.longitudeE7 != null) { la = v.latitudeE7 / 1e7; ln = v.longitudeE7 / 1e7; }
+    else if (v.latLng != null) return parseCoord(v.latLng);
+    else if (v.lat != null && v.lng != null) { la = +v.lat; ln = +v.lng; }
+    else if (v.latitude != null && v.longitude != null) { la = +v.latitude; ln = +v.longitude; }
+    else return null;
+  } else return null;
+  if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) return null;
+  return { lat: la, lng: ln };
+}
+
+// Returns {ms, day} or null. `day` is the local calendar date (YYYY-MM-DD) as recorded in the file.
+function parseTime(v) {
+  if (v == null || v === '') return null;
+  let ms, day = null;
+  if (typeof v === 'number') ms = v;
+  else if (typeof v === 'string') {
+    const s = v.trim();
+    if (/^-?\d+$/.test(s)) ms = +s;              // legacy millisecond strings
+    else {
+      ms = Date.parse(s);
+      const m = /^(\d{4}-\d{2}-\d{2})T/.exec(s);
+      if (m && !/Z$/i.test(s)) day = m[1];       // keep the offset-local date from the file
+    }
+  }
+  if (!Number.isFinite(ms)) return null;
+  return { ms, day };
+}
+
+function collectPoints(json) {
+  const pts = [], visits = [];
+  const add = (c, t, m = {}) => {
+    if (!c || !t) return;                        // missing timestamps or coordinates are skipped
+    const p = {
+      lat: c.lat, lng: c.lng, ms: t.ms,
+      day: t.day || localDay(t.ms),
+      visit: !!m.visit, dwell: m.dwell || 0, name: m.name || null
+    };
+    pts.push(p);
+    if (p.visit) visits.push(p);
+  };
+
+  const semantic = Array.isArray(json.semanticSegments) ? json.semanticSegments : [];
+  for (const s of semantic) {
+    if (!s || typeof s !== 'object') continue;
+    if (Array.isArray(s.timelinePath)) {
+      const base = parseTime(s.startTime);
+      for (const p of s.timelinePath) {
+        const c = parseCoord(p.point);
+        let t = parseTime(p.time);
+        if (!t && base && Number.isFinite(+p.durationMinutesOffsetFromStartTime)) {
+          t = { ms: base.ms + (+p.durationMinutesOffsetFromStartTime) * 6e4, day: null };
+        }
+        add(c, t);
+      }
+    }
+    if (s.activity) {
+      const a = s.activity;
+      const t0 = parseTime(s.startTime), t1 = parseTime(s.endTime);
+      add(parseCoord(a.start), t0);
+      add(parseCoord(a.end), t1);
+    }
+    if (s.visit) {
+      const v = s.visit.topCandidate || {};
+      const c = parseCoord(v.placeLocation) || parseCoord(s.visit.placeLocation);
+      const t0 = parseTime(s.startTime), t1 = parseTime(s.endTime);
+      const dwell = t0 && t1 ? t1.ms - t0.ms : 0;
+      add(c, t0, { visit: true, dwell });
+    }
+  }
+
+  const legacy = Array.isArray(json.timelineObjects) ? json.timelineObjects
+               : (Array.isArray(json) ? json : []);
+  for (const o of legacy) {
+    if (!o || typeof o !== 'object') continue;
+    if (o.activitySegment) {
+      const a = o.activitySegment, dur = a.duration || {};
+      const raw = a.simplifiedRawPath && Array.isArray(a.simplifiedRawPath.points) ? a.simplifiedRawPath.points : null;
+      if (raw && raw.length) {
+        for (const p of raw) add(parseCoord(p), parseTime(p.timestampMs ?? p.timestamp));
+      } else {
+        add(parseCoord(a.startLocation), parseTime(dur.startTimestamp));
+        add(parseCoord(a.endLocation), parseTime(dur.endTimestamp));
+      }
+    }
+    if (o.placeVisit) {
+      const v = o.placeVisit, loc = v.location || {}, dur = v.duration || {};
+      const t0 = parseTime(dur.startTimestamp), t1 = parseTime(dur.endTimestamp);
+      add(parseCoord(loc), t0, { visit: true, dwell: t0 && t1 ? t1.ms - t0.ms : 0, name: loc.name || null });
+    }
+    if (Array.isArray(o.timelinePath)) {
+      const base = parseTime(o.startTime);
+      for (const p of o.timelinePath) {
+        const off = Number(p.durationMinutesOffsetFromStartTime);
+        if (base && Number.isFinite(off)) add(parseCoord(p.point), { ms: base.ms + off * 6e4, day: null });
+      }
+    }
+  }
+  return { pts, visits };
+}
+
+// Most-dwelled places are inferred as Home and Work. Used only for the privacy toggle.
+function inferHomeWork(visits) {
+  const clusters = new Map();
+  for (const v of visits) {
+    if (!(v.dwell > 0)) continue;
+    const k = keyOf(v.lat, v.lng);
+    const c = clusters.get(k) || { lat: v.lat, lng: v.lng, dwell: 0 };
+    c.dwell += v.dwell;
+    clusters.set(k, c);
+  }
+  const ranked = [...clusters.values()].sort((a, b) => b.dwell - a.dwell);
+  if (!ranked.length) return [];
+  const out = [{ lat: ranked[0].lat, lng: ranked[0].lng, label: 'Home' }];
+  const work = ranked.find(c => hav(c.lat, c.lng, out[0].lat, out[0].lng) > 1000);
+  if (work) out.push({ lat: work.lat, lng: work.lng, label: 'Work' });
+  return out;
+}
+
+/* ================= Map ================= */
+const map = L.map('map', {
+  zoomControl: false, attributionControl: false,
+  dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false,
+  boxZoom: false, keyboard: false, zoomSnap: 1, zoomAnimation: false, fadeAnimation: false
+}).setView([20, 78], 3);
+
+const tileOpts = { maxZoom: 19, keepBuffer: 4, updateWhenZooming: false, updateWhenIdle: false, updateInterval: 150 };
+const esriLayer = L.tileLayer(TILE, tileOpts).addTo(map);
+const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, keepBuffer: 4, updateWhenZooming: false, updateInterval: 150 });
+let tilesOk = 0, tilesErr = 0, fallbackOn = false;
+esriLayer.on('tileload', () => { tilesOk++; });
+esriLayer.on('tileerror', () => {
+  tilesErr++;
+  if (!fallbackOn && !tilesOk && tilesErr >= 6) {
+    fallbackOn = true;
+    map.removeLayer(esriLayer);
+    osmLayer.addTo(map);
+    els.status.textContent = 'Esri satellite tiles are not loading on this connection. Showing OpenStreetMap instead.';
+    els.status.classList.add('err');
+  }
+});
+
+const dot = L.marker([0, 0], {
+  icon: L.divIcon({ className: 'dot-wrap', html: '<div class="dot"></div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+  interactive: false, keyboard: false, opacity: 0
+}).addTo(map);
+
+/* ================= State ================= */
+const S = {
+  all: [], homeWork: [], D: null,
+  playing: false, elapsed: 0, durSec: 60, total: 60, speed: 1,
+  recording: false, snap: true, rev: null, dragging: false,
+  accent: -1, pillTxt: null,
+  cam: { init: false, lat: 0, lng: 0, z: 3 }
+};
+
+/* ================= Reverse geocoding (throttled, cached, never blocks) ================= */
+const geo = {
+  cache: new Map(), queue: [], queued: new Set(),
+  busy: false, last: 0, blockedUntil: 0, count: 0
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(GEO_KEY) || '{}');
+  for (const k of Object.keys(saved)) if (typeof saved[k] === 'string') geo.cache.set(k, saved[k]);
+} catch (_) { /* storage unavailable */ }
+
+function saveGeo() {
+  try {
+    const o = {};
+    for (const [k, v] of geo.cache) if (typeof v === 'string') o[k] = v;
+    localStorage.setItem(GEO_KEY, JSON.stringify(o));
+  } catch (_) { /* storage unavailable */ }
+}
+
+function pickName(j) {
+  const a = (j && j.address) || {};
+  const city = a.city || a.town || a.village || a.municipality || a.county || a.state_district || a.suburb;
+  const region = a.state || a.country;
+  if (city && region && city !== region) return `${city}, ${region}`;
+  if (city) return city;
+  if (region) return region;
+  if (j && j.display_name) return j.display_name.split(',').slice(0, 2).join(',').trim();
+  return null;
+}
+
+async function lookup(a) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&accept-language=en'
+      + `&lat=${a.lat.toFixed(4)}&lon=${a.lng.toFixed(4)}`;
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (r.status === 429) {
+      geo.blockedUntil = Date.now() + 60000;
+      if (!a.retried) { a.retried = true; geo.queue.push(a); }
+      else geo.cache.set(a.key, null);
+      return;
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const name = pickName(await r.json());
+    geo.cache.set(a.key, name || null);
+    if (name) saveGeo();
+  } catch (_) {
+    geo.cache.set(a.key, null);   // offline or failed: fall back to coordinates
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function geoPump() {
+  if (geo.busy || !geo.queue.length) return;
+  const now = Date.now();
+  if (now < geo.blockedUntil || now - geo.last < GEO_GAP_MS) return;
+  if (geo.count >= GEO_MAX) { geo.queue.length = 0; return; }
+  const a = geo.queue.pop();          // newest first: the stop the dot just reached
+  geo.busy = true; geo.last = now; geo.count++;
+  lookup(a).finally(() => { geo.busy = false; geo.queued.delete(a.key); });
+}
+setInterval(geoPump, 250);
+
+function requestName(a) {
+  if (a.name || geo.cache.has(a.key) || geo.queued.has(a.key)) return;
+  geo.queued.add(a.key);
+  geo.queue.push(a);
+}
+
+function labelFor(a) {
+  if (a.name) return a.name;
+  const c = geo.cache.get(a.key);
+  return typeof c === 'string' ? c : coordLabel(a.lat, a.lng);
+}
+
+/* ================= Data build for 2026 ================= */
+function buildData() {
+  const hide = els.privacy.checked;
+  const yp = YEAR + '-';
+  let arr = S.all.filter(p => p.day && p.day.startsWith(yp));
+  arr.sort((a, b) => a.ms - b.ms);
+  if (hide && S.homeWork.length) {
+    arr = arr.filter(p => !S.homeWork.some(h => hav(p.lat, p.lng, h.lat, h.lng) < HIDE_M));
+  }
+
+  // Jitter filter: keep a point only if it is at least JITTER_M from the last kept point.
+  // Stop points (visits) are always kept, except duplicates at the same place.
+  const kept = [];
+  for (const p of arr) {
+    const last = kept[kept.length - 1];
+    if (!last) { kept.push(p); continue; }
+    const d = hav(last.lat, last.lng, p.lat, p.lng);
+    if (p.visit) { if (!(last.visit && d < JITTER_M)) kept.push(p); }
+    else if (d >= JITTER_M) kept.push(p);
+  }
+
+  if (!kept.length) { S.D = null; S.pillTxt = null; refreshEmpty(); dot.setOpacity(0); return null; }
+  if (kept.length === 1) kept.push({ ...kept[0] });
+
+  const N = kept.length;
+  const lat = new Float64Array(N), lng = new Float64Array(N), t = new Float64Array(N);
+  const month = new Uint8Array(N), cumEps = new Float64Array(N), cumReal = new Float64Array(N);
+  const span = new Float32Array(N), day = new Array(N);
+  const anchors = [];
+  const addAnchor = (i) => {
+    if (anchors.length && anchors[anchors.length - 1].idx === i) return;
+    const p = kept[i];
+    anchors.push({ idx: i, lat: p.lat, lng: p.lng, key: keyOf(p.lat, p.lng), name: p.name || null });
+  };
+  addAnchor(0);
+
+  let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  for (let i = 0; i < N; i++) {
+    const p = kept[i];
+    lat[i] = p.lat; lng[i] = p.lng; t[i] = p.ms;
+    day[i] = p.day; month[i] = +p.day.slice(5, 7) - 1;
+    minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
+    minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng);
+    if (i > 0) {
+      const d = hav(lat[i - 1], lng[i - 1], p.lat, p.lng);
+      cumReal[i] = cumReal[i - 1] + d;          // true distance for the km counter
+      cumEps[i] = cumEps[i - 1] + d + 1;        // +1 m keeps the dot moving through stationary points
+      if (d >= ANCHOR_JUMP_M) addAnchor(i);
+    }
+    if (p.visit && p.dwell >= ANCHOR_DWELL_MS) addAnchor(i);
+  }
+
+  // Local extent around each point drives the camera zoom.
+  for (let i = 0; i < N; i++) {
+    let m = 0;
+    const a = Math.max(0, i - SPAN_WINDOW), b = Math.min(N - 1, i + SPAN_WINDOW);
+    for (let j = a; j <= b; j++) {
+      const d = hav(lat[i], lng[i], lat[j], lng[j]);
+      if (d > m) m = d;
+    }
+    span[i] = m;
+  }
+
+  // One unit per contiguous run of a month. Every unit gets an equal slice of the dot phase.
+  const units = [];
+  let s0 = 0;
+  for (let i = 1; i <= N; i++) {
+    if (i === N || month[i] !== month[s0]) { units.push({ s: s0, e: i, m: month[s0] }); s0 = i; }
+  }
+  for (let u = 0; u < units.length; u++) {
+    units[u].Cs = cumEps[units[u].s];
+    units[u].Ce = u + 1 < units.length ? cumEps[units[u + 1].s] : cumEps[N - 1];
+  }
+
+  S.D = {
+    N, lat, lng, t, day, month, cumEps, cumReal, span, units, anchors,
+    minLat, maxLat, minLng, maxLng, dotSec: 0, share: 1
+  };
+  S.pillTxt = null;
+  S.snap = true; S.rev = null;
+  setTiming();
+  dot.setOpacity(1);
+  refreshEmpty();
+
+  return { N, stops: anchors.length, months: new Set(month).size };
+}
+
+function setTiming() {
+  S.total = S.durSec;
+  const D = S.D;
+  if (!D) return;
+  D.dotSec = S.total - REVEAL_SEC;
+  D.share = D.dotSec / D.units.length;
+}
+
+function refreshEmpty() { els.empty.style.display = S.D ? 'none' : 'flex'; }
+
+/* Map a dot-phase time (seconds) to a point index and interpolated position. */
+function stateAt(D, e) {
+  const nU = D.units.length;
+  const k = clamp(Math.floor(e / D.share), 0, nU - 1);
+  const f = clamp((e - k * D.share) / D.share, 0, 1);
+  const u = D.units[k];
+  const T = u.Cs + f * (u.Ce - u.Cs);
+  let lo = u.s, hi = Math.max(u.s, u.e - 1);
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (D.cumEps[mid] <= T) lo = mid; else hi = mid - 1;
+  }
+  const i = lo, j = Math.min(i + 1, D.N - 1);
+  let fr = 0;
+  if (j > i) {
+    const seg = D.cumEps[j] - D.cumEps[i];
+    fr = seg > 0 ? clamp((T - D.cumEps[i]) / seg, 0, 1) : 0;
+  }
+  return {
+    i,
+    lat: D.lat[i] + (D.lat[j] - D.lat[i]) * fr,
+    lng: D.lng[i] + (D.lng[j] - D.lng[i]) * fr,
+    km: (D.cumReal[i] + (D.cumReal[j] - D.cumReal[i]) * fr) / 1000,
+    month: D.month[i],
+    day: D.day[i]
+  };
+}
+
+function anchorIdx(D, i) {
+  const A = D.anchors;
+  let lo = 0, hi = A.length - 1, res = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (A[mid].idx <= i) { res = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return res;
+}
+
+/* ================= Route trail (glowing, month-coloured) ================= */
+let runs = [], drawn = -1;
+
+function clearTrail() {
+  for (const r of runs) { map.removeLayer(r.glow); map.removeLayer(r.core); }
+  runs = []; drawn = -1;
+}
+
+function extendTrail(to) {
+  const D = S.D;
+  if (!D) return;
+  if (to < drawn) clearTrail();
+  if (to <= drawn) return;
+  const touched = new Set();
+  for (let k = drawn + 1; k <= to; k++) {
+    const m = D.month[k];
+    let run = runs[runs.length - 1];
+    const gap = k > 0 && D.t[k] - D.t[k - 1] > GAP_BREAK_MS;
+    if (!run || run.m !== m || gap) {
+      const seed = (k > 0 && !gap) ? [[D.lat[k - 1], D.lng[k - 1]]] : [];
+      const color = COLORS[m];
+      const glow = L.polyline(seed, { color, weight: 16, opacity: 0.3, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(map);
+      const core = L.polyline(seed, { color, weight: 4.5, opacity: 0.96, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(map);
+      run = { m, ll: seed.slice(), glow, core };
+      runs.push(run);
+    }
+    run.ll.push([D.lat[k], D.lng[k]]);
+    touched.add(run);
+  }
+  for (const r of touched) { r.glow.setLatLngs(r.ll); r.core.setLatLngs(r.ll); }
+  drawn = to;
+}
+
+/* ================= Camera ================= */
+function zoomFor(spanM) {
+  const km = Math.max(spanM / 1000, 0.6);
+  return clamp(14.5 - 1.35 * Math.log2(km / 1.5), 3, 14.5);
+}
+
+function follow(st, dt, snap) {
+  const c = S.cam, z = zoomFor(S.D.span[st.i]);
+  if (snap || !c.init) {
+    c.lat = st.lat; c.lng = st.lng; c.z = z; c.init = true;
+  } else {
+    const kc = 1 - Math.exp(-dt * 3.5), kz = 1 - Math.exp(-dt * 1.2);
+    c.lat += (st.lat - c.lat) * kc;
+    c.lng += (st.lng - c.lng) * kc;
+    c.z += (z - c.z) * kz;
+  }
+  const zq = Math.round(c.z);
+  if (zq !== S.lastZ || Math.abs(c.lat - S.lastLat) > 1e-6 || Math.abs(c.lng - S.lastLng) > 1e-6) {
+    S.lastZ = zq; S.lastLat = c.lat; S.lastLng = c.lng;
+    map.setView([c.lat, c.lng], zq, { animate: false });
+  }
+}
+
+function revealTarget(D) {
+  const b = L.latLngBounds([[D.minLat, D.minLng], [D.maxLat, D.maxLng]]);
+  let z = map.getBoundsZoom(b, false, L.point(140, 300));
+  if (!Number.isFinite(z)) z = 3;
+  z = clamp(z, 2, 13);
+  const c = b.getCenter();
+  return { lat: c.lat, lng: c.lng, z };
+}
+
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/* ================= HUD ================= */
+function setAccent(m) {
+  if (S.accent === m) return;
+  S.accent = m;
+  document.documentElement.style.setProperty('--accent', COLORS[m]);
+}
+
+function updateButtons() {
+  const label = S.playing ? 'Pause' : (S.D && S.elapsed >= S.total ? 'Replay' : 'Play');
+  if (els.play.textContent !== label) els.play.textContent = label;
+  els.play.classList.toggle('on', S.playing);
+}
+
+/* ================= Render loop ================= */
+function render(dt) {
+  const D = S.D;
+  if (!D) return;
+
+  const dotSec = D.dotSec;
+  const st = stateAt(D, Math.min(S.elapsed, dotSec));
+  extendTrail(st.i);
+  dot.setLatLng([st.lat, st.lng]);
+
+  if (S.elapsed <= dotSec) {
+    S.rev = null;
+    follow(st, dt, S.snap);
+  } else {
+    if (!S.rev) S.rev = { from: { lat: S.cam.lat, lng: S.cam.lng, z: S.cam.z }, to: revealTarget(D) };
+    const p = ease(clamp((S.elapsed - dotSec) / REVEAL_SEC, 0, 1));
+    const f = S.rev.from, t = S.rev.to;
+    const lat = f.lat + (t.lat - f.lat) * p;
+    const lng = f.lng + (t.lng - f.lng) * p;
+    const z = f.z + (t.z - f.z) * p;
+    S.cam.lat = lat; S.cam.lng = lng; S.cam.z = z;
+    map.setView([lat, lng], Math.round(z), { animate: false });
+  }
+  S.snap = false;
+
+  setAccent(st.month);
+  els.day.textContent = String(+st.day.slice(8, 10));
+  els.mon.textContent = `${MONTHS[st.month]} ${YEAR}`;
+  els.km.textContent = Math.round(st.km).toLocaleString('en-IN');
+
+  const ai = anchorIdx(D, st.i);
+  const a = D.anchors[Math.max(0, ai)];
+  requestName(a);
+  const txt = labelFor(a);
+  if (txt !== S.pillTxt) { S.pillTxt = txt; els.pill.textContent = txt; }
+
+  els.clock.textContent = `${S.elapsed.toFixed(1)}s / ${S.total}s`;
+  if (!S.dragging) els.progress.value = Math.round(S.elapsed / S.total * 1000);
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = clamp((now - lastT) / 1000, 0, 0.1);
+  lastT = now;
+  if (S.playing) {
+    S.elapsed += dt * S.speed;
+    if (S.elapsed >= S.total) { S.elapsed = S.total; S.playing = false; }
+  }
+  render(dt);
+  updateButtons();
+  requestAnimationFrame(loop);
+}
+
+/* ================= Playback controls ================= */
+function restart() {
+  S.elapsed = 0; S.playing = true; S.rev = null; S.snap = true;
+  clearTrail();
+}
+
+function togglePlay() {
+  if (!S.D) return;
+  if (S.elapsed >= S.total) { restart(); return; }
+  S.playing = !S.playing;
+}
+
+function markOn(group, btn) {
+  group.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+}
+
+els.play.addEventListener('click', togglePlay);
+els.restart.addEventListener('click', () => { if (S.D) restart(); });
+
+els.progress.addEventListener('input', () => {
+  if (!S.D) return;
+  S.dragging = true;
+  S.elapsed = (+els.progress.value / 1000) * S.total;
+  S.rev = null; S.snap = true;
+});
+els.progress.addEventListener('change', () => { S.dragging = false; });
+
+els.dur.addEventListener('click', e => {
+  const b = e.target.closest('button[data-dur]');
+  if (!b) return;
+  const frac = S.elapsed / S.total;
+  S.durSec = +b.dataset.dur;
+  S.elapsed = frac * S.durSec;
+  markOn(els.dur, b);
+  setTiming();
+});
+
+els.spd.addEventListener('click', e => {
+  const b = e.target.closest('button[data-spd]');
+  if (!b) return;
+  S.speed = +b.dataset.spd;
+  markOn(els.spd, b);
+});
+
+els.privacy.addEventListener('change', () => {
+  if (!S.all.length) return;
+  const frac = S.elapsed / S.total;
+  clearTrail();
+  const info = buildData();
+  S.elapsed = frac * S.total;
+  showInfo(info);
+});
+
+els.title.addEventListener('input', () => {
+  const t = els.title.value.trim() || 'My 2026 Travel Timeline';
+  els.reelTitle.textContent = t;
+  document.title = t;
+});
+
+/* ================= File upload ================= */
+function showInfo(info) {
+  if (!info) {
+    setStatus(`No ${YEAR} route points to show${S.all.length ? ` (${S.all.length.toLocaleString('en-IN')} points parsed from all years)` : ''}.`, true);
+    return;
+  }
+  const hidden = els.privacy.checked ? ' \u00B7 Home & Work hidden' : '';
+  setStatus(`${YEAR}: ${info.N.toLocaleString('en-IN')} route points \u00B7 ${info.stops} stops \u00B7 ${info.months} months${hidden}`);
+}
+
+els.file.addEventListener('change', async e => {
+  const input = e.target;
+  const f = input.files && input.files[0];
+  if (!f) return;
+  setStatus(`Reading ${f.name} (${(f.size / 1048576).toFixed(1)} MB)\u2026`);
+  await new Promise(r => setTimeout(r, 30));
+
+  let json;
+  try {
+    json = JSON.parse(await f.text());
+  } catch (_) {
+    setStatus('That file is not valid JSON. Re-export Timeline.json from Google Maps and try again.', true);
+    input.value = '';
+    return;
+  }
+
+  try {
+    const { pts, visits } = collectPoints(json);
+    if (!pts.length) {
+      setStatus('No timeline points found. Expected semanticSegments or timelineObjects.', true);
+      input.value = '';
+      return;
+    }
+    S.all = pts;
+    S.homeWork = inferHomeWork(visits);
+    S.elapsed = 0; S.playing = false; S.rev = null;
+    clearTrail();
+    const info = buildData();
+    showInfo(info);
+    if (info && els.privacy.checked === false) S.snap = true;
+  } catch (err) {
+    console.error(err);
+    setStatus('Could not process this file: ' + (err && err.message ? err.message : 'unknown error'), true);
+  }
+  input.value = '';
+});
+
+/* ================= Record view / fullscreen ================= */
+function fit() {
+  const top = S.recording ? 0 : els.bar.offsetHeight;
+  els.vp.style.top = top + 'px';
+  const w = els.vp.clientWidth, h = els.vp.clientHeight;
+  const s = Math.min(w / 1080, h / 1920);
+  els.stage.style.transform = `scale(${s})`;
+}
+
+function setRecording(on) {
+  S.recording = on;
+  document.body.classList.toggle('recording', on);
+  fit();
+  const de = document.documentElement;
+  if (on) {
+    if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+  } else if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+els.rec.addEventListener('click', () => setRecording(!S.recording));
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && S.recording) setRecording(false);
+});
+
+window.addEventListener('resize', fit);
+new ResizeObserver(fit).observe(els.bar);
+
+/* ================= Keyboard ================= */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.recording) { setRecording(false); return; }
+  if (e.code !== 'Space') return;
+  const t = e.target;
+  const tag = t.tagName;
+  if (tag === 'INPUT' && (t.type === 'text' || t.type === 'checkbox')) return;
+  e.preventDefault();
+  if (tag === 'BUTTON') t.blur();
+  togglePlay();
+});
+
+/* ================= Init ================= */
+fit();
+refreshEmpty();
+updateButtons();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
